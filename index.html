@@ -362,7 +362,8 @@ footer{padding:36px 0 50px;border-top:1px solid var(--line);color:var(--muted);f
 <div class="dlrow"><button class="dlbtn" id="dl" type="button">Choose a date</button><button class="dlx" id="dlx" type="button" aria-label="Clear deadline" hidden>&times;</button></div>
 <div class="actions"><button class="btn" id="send" type="button">Send message</button><button class="btn ghost" id="up" type="button">Upload files</button></div>
 <p id="fl" class="fl-note" hidden></p>
-<p id="note">This opens your email app with the message filled in.</p>
+<input type="checkbox" id="bc" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">
+<p id="note" role="status" aria-live="polite">Your message goes straight to my inbox, and I reply by email.</p>
 </div>
 </section>
 
@@ -525,7 +526,7 @@ picked.forEach(function(f,i){var ch=document.createElement("span"),nm=document.c
 ch.className="chip";nm.textContent=f.name;x.type="button";x.textContent="\u00d7";x.setAttribute("aria-label","Remove "+f.name);
 x.addEventListener("click",function(){picked.splice(i,1);err.textContent="";render();});
 ch.appendChild(nm);ch.appendChild(x);fl.appendChild(ch);});
-if(picked.length){var h=document.createElement("span");h.className="hint";h.textContent="Please attach these files in your email app after it opens.";fl.appendChild(h);}
+if(picked.length){var h=document.createElement("span");h.className="hint";h.textContent="File names are sent with your message. I will reply to ask for the files.";fl.appendChild(h);}
 }
 function add(list){
 var bad=[];err.textContent="";
@@ -751,13 +752,30 @@ var tsel=document.getElementById("t"),bar=document.getElementById("cadbar");
 var vbar=document.getElementById("vidbar");
 function chk(){bar.hidden=tsel.value!=="CAD modeling";vbar.hidden=tsel.value!=="Video editing";}
 tsel.addEventListener("change",chk);chk();
+var W3_KEY="ff67e346-e64e-4b5e-8865-331ef5d9d202",sending=false;
 document.getElementById("send").addEventListener("click",function(){
-var n=document.getElementById("n").value.trim(),e=document.getElementById("e").value.trim(),t=document.getElementById("t").value,m=document.getElementById("m").value.trim(),note=document.getElementById("note");
+var btn=this,nEl=document.getElementById("n"),eEl=document.getElementById("e"),mEl=document.getElementById("m"),n=nEl.value.trim(),e=eEl.value.trim(),t=document.getElementById("t").value,m=mEl.value.trim(),note=document.getElementById("note");
+if(sending)return;
 if(!n||!e||!m){note.textContent="Please fill in your name, email and project details.";return;}
-var sw=t==="CAD modeling"?"\nSoftware: SolidWorks / AutoCAD":(t==="Video editing"?"\nVideo length: "+document.getElementById("vl").value:"");
-var body="Name: "+n+"\nEmail: "+e+"\nProject type: "+t+sw+"\n\n"+m+(dead?"\n\nDeadline: "+dead:"")+(picked.length?"\n\nFiles to attach: "+picked.map(function(f){return f.name;}).join(", "):"");
-window.location.href="mailto:"+MY_EMAIL+"?subject="+encodeURIComponent("Commission request: "+t)+"&body="+encodeURIComponent(body);
-note.textContent="Opening your email app. If nothing happens, write to "+MY_EMAIL+".";
+if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){note.textContent="Please enter a valid email address so I can reply.";return;}
+var sw=t==="CAD modeling"?"Software: SolidWorks / AutoCAD":(t==="Video editing"?"Video length: "+document.getElementById("vl").value:"");
+var body="Project type: "+t+(sw?"\n"+sw:"")+"\n\n"+m+(dead?"\n\nDeadline: "+dead:"")+(picked.length?"\n\nFiles the client wants to share: "+picked.map(function(f){return f.name;}).join(", ")+"\n(Files are not attached. Reply and ask them to send the files.)":"");
+var payload={access_key:W3_KEY,subject:"Commission request: "+t+" from "+n,from_name:"Portfolio website",name:n,email:e,message:body,botcheck:document.getElementById("bc").checked};
+sending=true;btn.disabled=true;btn.textContent="Sending...";note.textContent="Sending your message...";
+function done(){sending=false;btn.disabled=false;btn.textContent="Send message";}
+fetch("https://api.web3forms.com/submit",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(payload)})
+.then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
+.then(function(res){
+done();
+if(res.ok&&res.j&&res.j.success){
+note.textContent="Thank you, "+n+". Your message was sent. I will reply to "+e+" soon."+(picked.length?" Please keep your files ready, I will ask you for them.":"");
+nEl.value="";eEl.value="";mEl.value="";picked=[];render();
+var x=document.getElementById("dlx");if(x&&!x.hidden)x.click();
+}else{
+note.textContent="Sorry, your message could not be sent. Please email me at "+MY_EMAIL+".";
+}
+})
+.catch(function(){done();note.textContent="Sorry, there was a network problem. Please try again or email me at "+MY_EMAIL+".";});
 });
 </script>
 </body>
